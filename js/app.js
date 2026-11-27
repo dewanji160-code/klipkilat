@@ -75,27 +75,29 @@ const slug = (s) => (s || 'klip').toLowerCase().replace(/[^a-z0-9]+/g, '-').repl
 // Raw (unshifted) words around the clip; wide margin so shifting can pull words in.
 function clipWordsRaw(clip) {
   const src = clip.words || app.transcript?.words || [];
-  return src.filter((w) => w.end > clip.start - 4 && w.start < clip.end + 4);
+  const m = 4 + (clip.end - clip.start) * 1.2;
+  return src.filter((w) => w.end > clip.start - m && w.start < clip.end + m);
 }
+// Subtitle timing transform: offset (seconds) + speed (1 = normal, >1 = text runs faster).
+function toDisp(c, t) { return c.start + (t + (c.subOffset || 0) - c.start) / (c.subSpeed || 1); }
+function toRaw(c, T) { return c.start + (T - c.start) * (c.subSpeed || 1) - (c.subOffset || 0); }
 // Words with the clip's subtitle offset applied, limited to the clip.
 function clipWords(clip) {
-  const off = clip.subOffset || 0;
   if (clip.lines) {
     return clip.lines.flatMap((L) => L.words).sort((a, b) => a.start - b.start)
-      .map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }))
+      .map((w) => ({ text: w.text, start: toDisp(clip, w.start), end: toDisp(clip, w.end), ref: w }))
       .filter((w) => w.end > clip.start && w.start < clip.end);
   }
   return clipWordsRaw(clip)
-    .map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }))
+    .map((w) => ({ text: w.text, start: toDisp(clip, w.start), end: toDisp(clip, w.end), ref: w }))
     .filter((w) => w.end > clip.start && w.start < clip.end);
 }
 // Caption "lines" shown one at a time. Auto-built from words, or the clip's own edited lines.
 function groupsFor(c) {
   if (!c.lines) return buildGroups(clipWords(c), style.perGroup);
-  const off = c.subOffset || 0;
   return c.lines
     .map((L) => {
-      const words = L.words.map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }));
+      const words = L.words.map((w) => ({ text: w.text, start: toDisp(c, w.start), end: toDisp(c, w.end), ref: w }));
       return { line: L, words, start: words[0].start, end: words[words.length - 1].end };
     })
     .filter((g) => g.words.length && g.end > c.start && g.start < c.end)
@@ -104,9 +106,8 @@ function groupsFor(c) {
 // Switch the clip to editable lines (keeps current timing).
 function ensureLines(c) {
   if (c.lines) return;
-  const off = c.subOffset || 0;
   c.lines = buildGroups(clipWords(c), style.perGroup)
-    .map((g) => ({ words: g.words.map((w) => ({ text: w.text, start: w.start - off, end: w.end - off })) }));
+    .map((g) => ({ words: g.words.map((w) => ({ text: w.text, start: toRaw(c, w.start), end: toRaw(c, w.end) })) }));
 }
 
 // ---------------------------------------------------------------- settings UI
@@ -643,15 +644,14 @@ $('btnApplyWords').addEventListener('click', () => {
     let t = s;
     words = toks.map((tk, i) => { const d = (weights[i] / sum) * (e - s); const w = { text: tk, start: t, end: t + d }; t += d; return w; });
   }
-  const off = c.subOffset || 0;
   const keep = clipWordsRaw(c).filter((w) => !orig.some((o) => o.ref === w)).map((w) => ({ text: w.text, start: w.start, end: w.end }));
-  c.words = [...keep, ...words.map((w) => ({ text: w.text, start: w.start - off, end: w.end - off }))].sort((a, b) => a.start - b.start);
+  c.words = [...keep, ...words.map((w) => ({ text: w.text, start: toRaw(c, w.start), end: toRaw(c, w.end) }))].sort((a, b) => a.start - b.start);
   c.subVer = (c.subVer || 0) + 1;
   render.groupsKey = '';
   renderLines(); drawNow();
   toast('Subtitle diupdate ✓');
 });
-$('btnResetWords').addEventListener('click', () => { const c = curClip(); delete c.words; delete c.lines; c.subOffset = 0; c.subVer = (c.subVer || 0) + 1; render.groupsKey = ''; fillEditor(); drawNow(); });
+$('btnResetWords').addEventListener('click', () => { const c = curClip(); delete c.words; delete c.lines; c.subOffset = 0; c.subSpeed = 1; c.subVer = (c.subVer || 0) + 1; render.groupsKey = ''; fillEditor(); drawNow(); });
 
 // ---------------------------------------------------------------- subtitle timing
 function fillTiming() {
@@ -659,6 +659,9 @@ function fillTiming() {
   const off = c.subOffset || 0;
   $('edOffset').value = Math.round(off * 100);
   $('offVal').textContent = `${off > 0 ? '+' : ''}${off.toFixed(2)} detik`;
+  const sp = Math.round((c.subSpeed || 1) * 100);
+  $('edSpeed').value = sp;
+  $('speedVal').textContent = `${sp}%`;
   renderLines();
 }
 function setOffset(v) {
@@ -669,10 +672,16 @@ function setOffset(v) {
 }
 $('edOffset').addEventListener('input', (e) => setOffset(Number(e.target.value) / 100));
 document.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => setOffset((curClip()?.subOffset || 0) + Number(b.dataset.off))));
-$('btnOffReset').addEventListener('click', () => setOffset(0));
+$('btnOffReset').addEventListener('click', () => { const c = curClip(); if (c) c.subSpeed = 1; setOffset(0); });
+$('edSpeed').addEventListener('input', (e) => {
+  const c = curClip(); if (!c) return;
+  c.subSpeed = Number(e.target.value) / 100;
+  render.groupsKey = '';
+  fillTiming(); drawNow();
+});
 $('btnOffAll').addEventListener('click', () => {
   const c = curClip(); if (!c) return;
-  app.clips.forEach((x) => { x.subOffset = c.subOffset || 0; });
+  app.clips.forEach((x) => { x.subOffset = c.subOffset || 0; x.subSpeed = c.subSpeed || 1; });
   render.groupsKey = '';
   toast(`Timing subtitle diterapin ke ${app.clips.length} klip ✓`);
 });
@@ -688,7 +697,7 @@ function renderLines() {
     const row = document.createElement('div');
     row.className = 'line-row';
     row.innerHTML = `<div class="lr-top"><button class="lt" title="Lompat ke baris ini">${fmtPrecise(Math.max(0, g.start - c.start))}</button><input class="lx" type="text" /></div>
-      <div class="lr-btns"><button data-a="here" title="Set baris ini mulai di posisi video sekarang">⏱ Mulai di sini</button><button data-a="l" title="Lebih cepat 0.1 detik">◀</button><button data-a="r" title="Lebih lambat 0.1 detik">▶</button><button data-a="del" title="Hapus baris">✕</button></div>`;
+      <div class="lr-btns"><button data-a="here" title="Baris ini mulai di posisi video sekarang">⏱ Mulai</button><button data-a="endhere" title="Baris ini selesai (ilang) di posisi video sekarang">⏹ Selesai</button><button data-a="l" title="Lebih cepat 0.1 detik">◀</button><button data-a="r" title="Lebih lambat 0.1 detik">▶</button><button data-a="del" title="Hapus baris">✕</button></div>`;
     const inp = row.querySelector('.lx');
     inp.value = g.words.map((w) => w.text).join(' ');
     inp.addEventListener('change', () => editLine(i, inp.value));
@@ -699,6 +708,7 @@ function renderLines() {
       if (a === 'l') shiftLine(i, -0.1);
       else if (a === 'r') shiftLine(i, 0.1);
       else if (a === 'here') shiftLine(i, video.currentTime - g.start, true);
+      else if (a === 'endhere') endLineHere(i);
       else if (a === 'del') deleteLine(i);
     });
     list.appendChild(row);
@@ -714,11 +724,29 @@ function afterLineEdit(c, seekTo) {
   $('edWords').value = clipWords(c).map((w) => w.text).join(' ');
   if (seekTo != null) seek(Math.max(c.start, seekTo)).then(drawNow); else drawNow();
 }
+// Move/stretch a line so it spans [ns, ne] on screen; words keep their relative timing.
+function setLineSpan(c, line, ns, ne) {
+  const ws = line.words;
+  const os = toDisp(c, ws[0].start), oe = toDisp(c, ws[ws.length - 1].end);
+  const k = (ne - ns) / Math.max(0.01, oe - os);
+  ws.forEach((w) => {
+    const a = ns + (toDisp(c, w.start) - os) * k, b = ns + (toDisp(c, w.end) - os) * k;
+    w.start = toRaw(c, a); w.end = toRaw(c, b);
+  });
+}
 function shiftLine(i, d, stay = false) {
   const c = curClip(); if (!c) return;
   const g = lineGroup(c, i); if (!g) return;
-  g.line.words.forEach((w) => { w.start += d; w.end += d; });
+  setLineSpan(c, g.line, g.start + d, g.end + d);
   afterLineEdit(c, stay ? null : g.start + d - 0.5);
+}
+function endLineHere(i) {
+  const c = curClip(); if (!c) return;
+  const g = lineGroup(c, i); if (!g) return;
+  const T = video.currentTime;
+  if (T <= g.start + 0.15) { toast('Posisi video harus setelah baris ini mulai', true); return; }
+  setLineSpan(c, g.line, g.start, T);
+  afterLineEdit(c);
 }
 function deleteLine(i) {
   const c = curClip(); if (!c) return;
@@ -745,16 +773,62 @@ function addLineAtCursor() {
   const toks = $('newLine').value.trim().split(/\s+/).filter(Boolean);
   if (!toks.length) { $('newLine').focus(); return; }
   ensureLines(c);
-  const off = c.subOffset || 0;
-  const s0 = Math.max(c.start, Math.min(video.currentTime, c.end - 0.5)) - off;
+  const s0 = Math.max(c.start, Math.min(video.currentTime, c.end - 0.5));
   const dur = Math.max(0.8, Math.min(4, toks.length * 0.38));
-  c.lines.push({ words: spreadWords(toks, s0, s0 + dur) });
+  c.lines.push({ words: spreadWords(toks, s0, s0 + dur).map((w) => ({ text: w.text, start: toRaw(c, w.start), end: toRaw(c, w.end) })) });
   $('newLine').value = '';
   afterLineEdit(c);
   toast('Baris ditambahin ✓');
 }
 $('btnAddLine').addEventListener('click', addLineAtCursor);
 $('newLine').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLineAtCursor(); } });
+// ---- tap-to-sync: play the clip and tap each time a new line starts
+let tap = null;
+function setTapUI() {
+  $('btnTapStart').classList.toggle('hidden', !!tap);
+  $('tapLive').classList.toggle('hidden', !tap);
+  if (tap) $('tapInfo').textContent = tap.k < tap.lines.length
+    ? `Ketuk pas streamer mulai ngomong: "${tap.lines[tap.k].words.map((w) => w.text).join(' ')}" (${tap.k + 1}/${tap.lines.length})`
+    : 'Ketuk sekali lagi pas kalimat terakhir selesai.';
+}
+async function startTap() {
+  const c = curClip(); if (!c || app.exporting) return;
+  ensureLines(c);
+  const lines = groupsFor(c).map((g) => g.line);
+  if (!lines.length) { toast('Belum ada baris subtitle buat diketuk', true); return; }
+  ensureAudio(); await audio.ac.resume();
+  tap = { c, lines, k: 0 };
+  setTapUI();
+  await seek(c.start);
+  video.play();
+}
+function doTap() {
+  if (!tap) return;
+  const c = tap.c, T = video.currentTime;
+  const prev = tap.lines[tap.k - 1];
+  if (prev) { const ps = toDisp(c, prev.words[0].start); if (T > ps + 0.1) setLineSpan(c, prev, ps, T - 0.03); }
+  if (tap.k < tap.lines.length) {
+    const L = tap.lines[tap.k];
+    const s0 = toDisp(c, L.words[0].start), e0 = toDisp(c, L.words[L.words.length - 1].end);
+    setLineSpan(c, L, T, T + (e0 - s0));
+    tap.k++;
+    c.subVer = (c.subVer || 0) + 1; render.groupsKey = '';
+    setTapUI();
+  } else finishTap();
+}
+function finishTap() {
+  if (!tap) return;
+  const c = tap.c;
+  tap = null;
+  video.pause();
+  afterLineEdit(c);
+  setTapUI();
+  toast('Timing dari ketukan lu udah kesimpen ✓');
+}
+$('btnTapStart').addEventListener('click', startTap);
+$('btnTap').addEventListener('click', doTap);
+$('btnTapStop').addEventListener('click', finishTap);
+
 function highlightLine(t) {
   if (!lineRows.length || $('lineList').offsetParent === null) return;
   lineRows.forEach((r) => r.row.classList.toggle('active', t >= r.start && t < r.end + 0.2));
@@ -829,7 +903,7 @@ function saveStyle() { store.set('kk_style', style); render.groupsKey = ''; if (
 // ---------------------------------------------------------------- preview loop
 function ensureGroups(c) {
   const words = clipWords(c);
-  const key = `${c.id}|${c.start}|${c.end}|${style.perGroup}|${words.length}|${c.subOffset || 0}|${c.subVer || 0}`;
+  const key = `${c.id}|${c.start}|${c.end}|${style.perGroup}|${words.length}|${c.subOffset || 0}|${c.subSpeed || 1}|${c.subVer || 0}`;
   if (key !== render.groupsKey) { render.groups = groupsFor(c); render.groupsKey = key; }
   return words;
 }
@@ -857,6 +931,7 @@ function loop() {
   const c = curClip();
   if (!$('viewWork').classList.contains('hidden') && c && !app.exporting) {
     if (!video.paused && video.currentTime >= c.end) {
+      if (tap) { if (tap.k >= tap.lines.length) doTap(); else finishTap(); }
       video.pause();
       seek(c.start).then(drawNow);
     }
@@ -898,7 +973,9 @@ $('scrub').addEventListener('input', (e) => {
 video.addEventListener('seeked', () => { if (!app.exporting) drawNow(); });
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !$('viewWork').classList.contains('hidden')) {
-    e.preventDefault(); togglePlay();
+    e.preventDefault();
+    if (tap) { if (!e.repeat) doTap(); return; }
+    togglePlay();
   }
 });
 

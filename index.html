@@ -354,12 +354,28 @@
             <button id="btnOffReset" class="btn ghost small">Reset</button>
             <button data-off="0.1" class="btn ghost small">+0.1s ▶</button>
           </div>
+          <div class="field">
+            <span>🏃 Kecepatan subtitle: <b id="speedVal">100%</b></span>
+            <input id="edSpeed" type="range" min="50" max="200" step="5" value="100" />
+            <div class="tiny muted">Streamer ngomong cepet dan teks makin lama makin ketinggalan? Naikin di atas 100%.</div>
+          </div>
           <button id="btnOffAll" class="btn ghost full small">Pakai timing ini ke semua klip</button>
+        </div>
+
+        <div class="tap-box">
+          <div class="tap-title">👆 Mode Ketuk <span class="tiny muted">(paling pas buat yang ngomongnya cepet)</span></div>
+          <div class="tiny muted">Video diputar dari awal klip. Tiap kali streamer mulai kalimat baru, ketuk tombol atau tekan <b>Spasi</b>.</div>
+          <button id="btnTapStart" class="btn primary full small">▶ Mulai Mode Ketuk</button>
+          <div id="tapLive" class="hidden">
+            <div id="tapInfo" class="tap-info"></div>
+            <button id="btnTap" class="btn primary full big-tap">👆 KETUK</button>
+            <button id="btnTapStop" class="btn ghost full small">Selesai</button>
+          </div>
         </div>
 
         <div class="field">
           <span>Edit per baris</span>
-          <div class="tiny muted">Klik waktu buat lompat ke baris itu. Biar pas: play video, pause tepat pas streamer mulai ngomong, terus klik <b>⏱ Mulai di sini</b>. Teksnya bisa langsung diketik ulang.</div>
+          <div class="tiny muted">Klik waktu buat lompat ke baris itu. Biar pas: play video, pause tepat pas streamer mulai ngomong, terus klik <b>⏱ Mulai</b>. Pause lagi pas kalimatnya kelar, klik <b>⏹ Selesai</b>. Teksnya bisa langsung diketik ulang.</div>
           <div id="lineList" class="line-list"></div>
           <p id="lineEmpty" class="tiny muted hidden">Belum ada subtitle di klip ini.</p>
         </div>

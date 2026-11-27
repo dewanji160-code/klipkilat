@@ -250,8 +250,15 @@ input[type=color] { width: 100%; height: 40px; border: 1px solid var(--line); bo
 .lr-top { display: grid; grid-template-columns: 52px 1fr; gap: 5px; }
 .line-row .lt { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; background: var(--card); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; padding: 0; }
 .line-row .lx { padding: 6px 8px; font-size: 13px; border-radius: 6px; }
-.lr-btns { display: grid; grid-template-columns: 1fr 34px 34px 34px; gap: 4px; }
+.lr-btns { display: grid; grid-template-columns: 1fr 1fr 30px 30px 30px; gap: 4px; }
 .lr-btns button { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 6px; height: 28px; cursor: pointer; font-size: 12px; padding: 0; }
 .lr-btns button[data-a="here"] { color: var(--accent); }
 .lr-btns button[data-a="del"] { color: var(--danger); }
 .add-line .al-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+
+.tap-box { background: var(--card); border: 1px solid rgba(198,255,61,.35); border-radius: 12px; padding: 12px; margin-bottom: 14px; display: grid; gap: 8px; }
+.tap-title { font-weight: 700; font-size: 14px; }
+#tapLive { display: grid; gap: 8px; }
+#tapLive.hidden { display: none; }
+.tap-info { font-size: 13px; line-height: 1.45; background: var(--bg2); border-radius: 8px; padding: 8px 10px; }
+.big-tap { padding: 18px; font-size: 18px; font-weight: 900; }
