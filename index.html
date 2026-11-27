@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KlipKilat — AI Auto Clip & Edit</title>
+  <meta name="description" content="Ubah video panjang jadi klip pendek vertikal dengan subtitle otomatis. Semua diproses di browser." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;800;900&family=Anton&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <span class="brand-mark">⚡</span>
+      <span>Klip<b>Kilat</b></span>
+    </a>
+    <div class="topbar-actions">
+      <span id="aiBadge" class="badge">AI: mode dasar</span>
+      <button id="btnNew" class="btn ghost hidden">+ Video baru</button>
+      <button id="btnSettings" class="btn ghost">⚙ Setting</button>
+    </div>
+  </header>
+
+  <!-- ===================== STEP 1: UPLOAD ===================== -->
+  <main id="viewUpload" class="view">
+    <section class="hero">
+      <h1>Video panjang masuk,<br /><span class="hl">klip viral</span> keluar.</h1>
+      <p class="sub">Upload podcast, stream, atau vlog. AI bikin transkrip, milih momen terbaik, motong jadi format 9:16, dan kasih subtitle animasi. Semua jalan di browser lu, videonya ga diupload ke mana-mana.</p>
+    </section>
+
+    <section class="upload-card">
+      <label id="dropzone" class="dropzone" for="fileInput">
+        <input id="fileInput" type="file" accept="video/*,audio/*" hidden />
+        <div class="dz-icon">⬆</div>
+        <div class="dz-title">Tarik video ke sini atau klik buat pilih</div>
+        <div class="dz-hint">MP4, MOV, WebM · paling enak di bawah 30 menit</div>
+      </label>
+
+      <div id="fileInfo" class="file-info hidden">
+        <video id="thumbVideo" muted playsinline></video>
+        <div>
+          <div id="fileName" class="file-name"></div>
+          <div id="fileMeta" class="file-meta"></div>
+        </div>
+        <button id="btnChangeFile" class="btn ghost small">Ganti</button>
+      </div>
+
+      <div class="options">
+        <label class="field">
+          <span>Bahasa video</span>
+          <select id="optLang">
+            <option value="indonesian" selected>Indonesia</option>
+            <option value="english">English</option>
+            <option value="auto">Deteksi otomatis</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Mesin transkrip</span>
+          <select id="optEngine">
+            <option value="local">Lokal di browser (gratis)</option>
+            <option value="groq">Groq Whisper (cepat, butuh key)</option>
+            <option value="openai">OpenAI Whisper (butuh key)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Durasi klip</span>
+          <select id="optDuration">
+            <option value="15-30">15–30 detik</option>
+            <option value="25-60" selected>25–60 detik</option>
+            <option value="45-90">45–90 detik</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Framing 9:16</span>
+          <select id="optFrame">
+            <option value="blur" selected>Video utuh + blur (game, teks, semua video)</option>
+            <option value="fill">Crop ikutin wajah (podcast, vlog)</option>
+            <option value="split">Facecam atas + game bawah</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Jumlah klip</span>
+          <select id="optCount">
+            <option>3</option>
+            <option selected>5</option>
+            <option>8</option>
+            <option>12</option>
+          </select>
+        </label>
+      </div>
+
+      <button id="btnProcess" class="btn primary big" disabled>⚡ Proses pakai AI</button>
+      <p class="tiny muted center">Tip: tempel link YouTube ga bisa langsung karena batasan browser. Download dulu videonya, baru upload di sini.</p>
+    </section>
+
+    <section class="how">
+      <div class="how-item"><b>1</b><span>Transkrip otomatis pakai Whisper</span></div>
+      <div class="how-item"><b>2</b><span>AI nilai & pilih momen paling nge-hook</span></div>
+      <div class="how-item"><b>3</b><span>Auto-crop 9:16 + ikutin wajah</span></div>
+      <div class="how-item"><b>4</b><span>Subtitle animasi, judul, export MP4</span></div>
+    </section>
+  </main>
+
+  <!-- ===================== PROGRESS ===================== -->
+  <main id="viewProgress" class="view hidden">
+    <section class="progress-card">
+      <h2>Lagi diproses…</h2>
+      <p class="muted">Jangan tutup atau pindah tab dulu ya.</p>
+      <ol id="stageList" class="stages">
+        <li data-stage="audio"><span class="dot"></span>Ambil audio dari video</li>
+        <li data-stage="model"><span class="dot"></span>Siapin mesin transkrip</li>
+        <li data-stage="transcribe"><span class="dot"></span>Bikin transkrip</li>
+        <li data-stage="ai"><span class="dot"></span>AI milih momen terbaik</li>
+      </ol>
+      <div class="bar"><div id="progressFill" class="bar-fill"></div></div>
+      <div id="progressText" class="progress-text">Mulai…</div>
+      <div id="liveTranscript" class="live-transcript"></div>
+      <button id="btnCancel" class="btn ghost small">Batal</button>
+    </section>
+  </main>
+
+  <!-- ===================== WORKSPACE ===================== -->
+  <main id="viewWork" class="view work hidden">
+    <aside class="clips-panel">
+      <div class="panel-head">
+        <h3>Klip <span id="clipCount" class="muted"></span></h3>
+        <button id="btnAddClip" class="btn ghost small" title="Tambah klip manual dari posisi sekarang">+ Manual</button>
+      </div>
+      <div id="clipList" class="clip-list"></div>
+      <div class="panel-foot">
+        <button id="btnExportAll" class="btn ghost full">⬇ Export semua</button>
+        <button id="btnRerun" class="btn ghost full small">↻ Pilih ulang momen</button>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="phone">
+        <canvas id="preview" width="720" height="1280"></canvas>
+        <div id="exportOverlay" class="export-overlay hidden">
+          <div class="spinner"></div>
+          <div id="exportText">Export…</div>
+          <div class="bar small"><div id="exportFill" class="bar-fill"></div></div>
+          <button id="btnStopExport" class="btn ghost small">Stop</button>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="btnPlay" class="btn round">▶</button>
+        <input id="scrub" type="range" min="0" max="1000" value="0" />
+        <span id="timeLabel" class="time">0:00 / 0:00</span>
+      </div>
+    </section>
+
+    <aside class="editor-panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="clip">Klip</button>
+        <button class="tab" data-tab="video">Video</button>
+        <button class="tab" data-tab="layer">Layer</button>
+        <button class="tab" data-tab="style">Gaya</button>
+        <button class="tab" data-tab="text">Teks</button>
+      </div>
+
+      <!-- Clip tab -->
+      <div class="tab-body" data-body="clip">
+        <label class="field">
+          <span>Judul / hook di atas video</span>
+          <textarea id="edTitle" rows="2"></textarea>
+        </label>
+        <div class="row2">
+          <div class="field">
+            <span>Mulai</span>
+            <div class="nudge">
+              <button data-nudge="start" data-d="-1">−1s</button>
+              <input id="edStart" type="text" />
+              <button data-nudge="start" data-d="1">+1s</button>
+            </div>
+          </div>
+          <div class="field">
+            <span>Selesai</span>
+            <div class="nudge">
+              <button data-nudge="end" data-d="-1">−1s</button>
+              <input id="edEnd" type="text" />
+              <button data-nudge="end" data-d="1">+1s</button>
+            </div>
+          </div>
+        </div>
+        <div class="row2 tight">
+          <button id="btnSetStart" class="btn ghost small">Mulai di posisi sekarang</button>
+          <button id="btnSetEnd" class="btn ghost small">Selesai di posisi sekarang</button>
+        </div>
+        <div id="edReason" class="reason"></div>
+
+      </div>
+
+      <!-- Video tab -->
+      <div class="tab-body hidden" data-body="video">
+        <p class="tiny muted">💡 Geser video langsung di preview pakai mouse. Scroll mouse di preview buat zoom.</p>
+        <div class="field">
+          <span>Layout</span>
+          <div class="seg" id="frameSeg">
+            <button data-frame="blur">Utuh + blur</button>
+            <button data-frame="fill">Crop penuh</button>
+            <button data-frame="split">Facecam + game</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Zoom video: <b id="zoomVal">100%</b></span>
+          <input id="edZoom" type="range" min="100" max="300" value="100" />
+        </label>
+        <div class="row2 tight">
+          <button id="btnCenter" class="btn ghost small">Tengahin</button>
+          <button id="btnResetVideo" class="btn ghost small">Reset posisi</button>
+        </div>
+
+        <label class="check" id="autoFaceRow">
+          <input id="edAutoFace" type="checkbox" checked />
+          <span>Auto-reframe ikutin wajah</span>
+        </label>
+
+        <div id="splitBox" class="split-box hidden">
+          <div class="field">
+            <span>Kotak hijau = area facecam. Geser kotaknya ke muka streamer.</span>
+            <div class="cam-picker"><canvas id="camPicker" width="320" height="180"></canvas></div>
+          </div>
+          <label class="field">
+            <span>Ukuran area facecam</span>
+            <input id="edCamW" type="range" min="8" max="70" value="26" />
+          </label>
+          <label class="field">
+            <span>Tinggi bagian facecam: <b id="splitVal">42%</b></span>
+            <input id="edSplit" type="range" min="25" max="60" value="42" />
+          </label>
+          <label class="check"><input id="edCamTop" type="checkbox" checked /><span>Facecam di atas (hapus centang = di bawah)</span></label>
+        </div>
+
+        <button id="btnFrameAll" class="btn ghost full small">Pakai pengaturan video ini ke semua klip</button>
+      </div>
+
+      <!-- Layer tab -->
+      <div class="tab-body hidden" data-body="layer">
+        <div class="layer-add">
+          <button id="btnAddImage" class="btn ghost small">🖼 Logo / gambar</button>
+          <button id="btnAddText" class="btn ghost small">✍ Teks</button>
+          <button id="btnAddEnd" class="btn ghost small">📢 End card</button>
+          <input id="imgInput" type="file" accept="image/*" hidden />
+        </div>
+        <div id="layerList" class="layer-list"></div>
+        <p id="layerEmpty" class="tiny muted">Belum ada layer. Tambahin logo channel lu, tulisan, atau end card "Follow buat part 2".</p>
+
+        <div id="layerProps" class="layer-props hidden">
+          <p class="tiny muted">Geser layer langsung di preview. Scroll mouse di atas layer buat ubah ukuran.</p>
+          <label class="field" id="lpTextRow">
+            <span>Tulisan</span>
+            <textarea id="lpText" rows="2"></textarea>
+          </label>
+          <label class="field">
+            <span>Ukuran</span>
+            <input id="lpSize" type="range" min="2" max="100" value="25" />
+          </label>
+          <div id="lpTextStyle">
+            <div class="row2">
+              <label class="field"><span>Warna teks</span><input id="lpColor" type="color" value="#ffffff" /></label>
+              <label class="field"><span>Gaya</span>
+                <select id="lpBg">
+                  <option value="shadow">Bayangan</option>
+                  <option value="stroke">Garis hitam</option>
+                  <option value="box">Kotak</option>
+                </select>
+              </label>
+            </div>
+            <label class="field" id="lpBoxRow"><span>Warna kotak</span><input id="lpBoxColor" type="color" value="#000000" /></label>
+          </div>
+          <label class="check" id="lpRoundRow"><input id="lpRound" type="checkbox" /><span>Potong bulat (buat foto profil)</span></label>
+          <label class="field">
+            <span>Transparansi</span>
+            <input id="lpOpacity" type="range" min="10" max="100" value="100" />
+          </label>
+          <label class="field">
+            <span>Kapan muncul</span>
+            <select id="lpTiming">
+              <option value="all">Sepanjang klip</option>
+              <option value="start">Di awal</option>
+              <option value="end">Di akhir</option>
+              <option value="range">Atur sendiri</option>
+            </select>
+          </label>
+          <label class="field" id="lpDurRow"><span>Lama tampil (detik)</span><input id="lpDur" type="text" value="2.5" /></label>
+          <div class="row2" id="lpRangeRow">
+            <label class="field"><span>Dari detik</span><input id="lpFrom" type="text" value="0" /></label>
+            <label class="field"><span>Sampai detik</span><input id="lpTo" type="text" value="5" /></label>
+          </div>
+          <label class="field">
+            <span>Tampil di</span>
+            <select id="lpScope">
+              <option value="all">Semua klip</option>
+              <option value="clip">Klip ini aja</option>
+            </select>
+          </label>
+          <div class="row2">
+            <button id="lpCenter" class="btn ghost small">Tengahin</button>
+            <button id="lpDelete" class="btn danger-ghost small">Hapus layer</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Style tab -->
+      <div class="tab-body hidden" data-body="style">
+        <div class="field">
+          <span>Preset subtitle</span>
+          <div id="presetGrid" class="preset-grid"></div>
+        </div>
+        <label class="field">
+          <span>Warna highlight</span>
+          <div class="swatches" id="swatches"></div>
+        </label>
+        <label class="field">
+          <span>Kata per tampilan: <b id="wplVal">3</b></span>
+          <input id="stWords" type="range" min="1" max="6" value="3" />
+        </label>
+        <label class="field">
+          <span>Ukuran teks: <b id="sizeVal">100%</b></span>
+          <input id="stSize" type="range" min="60" max="150" value="100" />
+        </label>
+        <label class="field">
+          <span>Posisi vertikal subtitle</span>
+          <input id="stPosY" type="range" min="40" max="90" value="72" />
+        </label>
+        <label class="check"><input id="stUpper" type="checkbox" checked /><span>HURUF BESAR</span></label>
+        <label class="check"><input id="stPop" type="checkbox" checked /><span>Animasi pop per kata</span></label>
+        <label class="check"><input id="stEmoji" type="checkbox" checked /><span>Emoji otomatis</span></label>
+        <label class="check"><input id="stBar" type="checkbox" /><span>Progress bar di bawah</span></label>
+        <label class="field">
+          <span>Judul tampil</span>
+          <select id="stTitleMode">
+            <option value="3">3 detik pertama</option>
+            <option value="always">Sepanjang klip</option>
+            <option value="off">Jangan tampilkan</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Text tab -->
+      <div class="tab-body hidden" data-body="text">
+        <div class="timing-box">
+          <div class="field">
+            <span>⏱ Geser timing semua subtitle: <b id="offVal">0.00 detik</b></span>
+            <input id="edOffset" type="range" min="-300" max="300" step="5" value="0" />
+            <div class="tiny muted">Teks telat dari omongan? Geser ke <b>kiri</b>. Teks kecepetan? Geser ke <b>kanan</b>.</div>
+          </div>
+          <div class="nudge-row">
+            <button data-off="-0.1" class="btn ghost small">◀ −0.1s</button>
+            <button id="btnOffReset" class="btn ghost small">Reset</button>
+            <button data-off="0.1" class="btn ghost small">+0.1s ▶</button>
+          </div>
+          <button id="btnOffAll" class="btn ghost full small">Pakai timing ini ke semua klip</button>
+        </div>
+
+        <div class="field">
+          <span>Geser per baris (klik teks buat lompat ke situ)</span>
+          <div id="lineList" class="line-list"></div>
+        </div>
+
+        <p class="tiny muted">Benerin salah ketik subtitle di sini. Timing otomatis disesuaikan.</p>
+        <textarea id="edWords" rows="8" class="mono"></textarea>
+        <button id="btnApplyWords" class="btn primary full small">Terapkan teks</button>
+        <button id="btnResetWords" class="btn ghost full small">Balikin ke transkrip asli</button>
+      </div>
+      <div class="panel-export">
+        <div class="pe-row">
+          <select id="optRes" title="Resolusi export">
+            <option value="720">720p</option>
+            <option value="1080">1080p HD</option>
+          </select>
+          <button id="btnExport" class="btn primary">⬇ Export klip ini</button>
+        </div>
+        <div class="pe-row small">
+          <button id="btnSrt" class="btn ghost small">Subtitle .srt</button>
+          <button id="btnDeleteClip" class="btn danger-ghost small">Hapus klip</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ===================== SETTINGS MODAL ===================== -->
+  <dialog id="settingsDlg" class="modal">
+    <form method="dialog" class="modal-body">
+      <h3>Setting AI</h3>
+      <p class="tiny muted">Key disimpan cuma di browser lu (localStorage) dan dikirim langsung ke provider. Ga lewat server mana pun.</p>
+
+      <label class="field">
+        <span>AI pemilih momen</span>
+        <select id="setProvider">
+          <option value="none">Tanpa AI (aturan dasar, gratis)</option>
+          <option value="groq">Groq — gratis, rekomendasi</option>
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Claude (Anthropic)</option>
+          <option value="custom">Custom (OpenAI-compatible: OpenRouter, Gemini, dll)</option>
+        </select>
+      </label>
+
+      <div class="prov" data-prov="groq">
+        <label class="field"><span>Groq API key · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">ambil gratis</a></span>
+          <input id="setGroqKey" type="password" placeholder="gsk_..." autocomplete="off" /></label>
+        <label class="field"><span>Model</span><input id="setGroqModel" type="text" /></label>
+      </div>
+      <div class="prov" data-prov="openai">
+        <label class="field"><span>OpenAI API key</span><input id="setOpenaiKey" type="password" placeholder="sk-..." autocomplete="off" /></label>
+        <label class="field"><span>Model</span><input id="setOpenaiModel" type="text" /></label>
+      </div>
+      <div class="prov" data-prov="anthropic">
+        <label class="field"><span>Anthropic API key</span><input id="setAnthropicKey" type="password" placeholder="sk-ant-..." autocomplete="off" /></label>
+        <label class="field"><span>Model</span><input id="setAnthropicModel" type="text" /></label>
+      </div>
+      <div class="prov" data-prov="custom">
+        <label class="field"><span>Base URL</span><input id="setCustomBase" type="text" placeholder="https://openrouter.ai/api/v1" /></label>
+        <label class="field"><span>API key</span><input id="setCustomKey" type="password" autocomplete="off" /></label>
+        <label class="field"><span>Model</span><input id="setCustomModel" type="text" placeholder="meta-llama/llama-3.3-70b-instruct" /></label>
+      </div>
+
+      <hr />
+      <label class="field">
+        <span>Model Whisper lokal</span>
+        <select id="setWhisper">
+          <option value="Xenova/whisper-tiny">Tiny (~40MB, paling cepat, kurang akurat)</option>
+          <option value="Xenova/whisper-base" selected>Base (~80MB, seimbang)</option>
+          <option value="Xenova/whisper-small">Small (~250MB, akurat, lambat)</option>
+        </select>
+      </label>
+      <p class="tiny muted">Model lokal di-download sekali pas pertama dipakai, abis itu disimpan di cache browser. Mesin transkrip Groq/OpenAI pakai key yang sama dari atas.</p>
+
+      <div class="modal-actions">
+        <button value="cancel" class="btn ghost">Tutup</button>
+        <button id="btnSaveSettings" value="save" class="btn primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- hidden source video used for preview + export -->
+  <video id="srcVideo" playsinline preload="auto" crossorigin="anonymous" class="offscreen"></video>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
