@@ -80,13 +80,33 @@ function clipWordsRaw(clip) {
 // Words with the clip's subtitle offset applied, limited to the clip.
 function clipWords(clip) {
   const off = clip.subOffset || 0;
+  if (clip.lines) {
+    return clip.lines.flatMap((L) => L.words).sort((a, b) => a.start - b.start)
+      .map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }))
+      .filter((w) => w.end > clip.start && w.start < clip.end);
+  }
   return clipWordsRaw(clip)
     .map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }))
     .filter((w) => w.end > clip.start && w.start < clip.end);
 }
-// Make sure the clip has its own editable copy of the words.
-function ensureOwnWords(c) {
-  if (!c.words) c.words = clipWordsRaw(c).map((w) => ({ text: w.text, start: w.start, end: w.end }));
+// Caption "lines" shown one at a time. Auto-built from words, or the clip's own edited lines.
+function groupsFor(c) {
+  if (!c.lines) return buildGroups(clipWords(c), style.perGroup);
+  const off = c.subOffset || 0;
+  return c.lines
+    .map((L) => {
+      const words = L.words.map((w) => ({ text: w.text, start: w.start + off, end: w.end + off, ref: w }));
+      return { line: L, words, start: words[0].start, end: words[words.length - 1].end };
+    })
+    .filter((g) => g.words.length && g.end > c.start && g.start < c.end)
+    .sort((a, b) => a.start - b.start);
+}
+// Switch the clip to editable lines (keeps current timing).
+function ensureLines(c) {
+  if (c.lines) return;
+  const off = c.subOffset || 0;
+  c.lines = buildGroups(clipWords(c), style.perGroup)
+    .map((g) => ({ words: g.words.map((w) => ({ text: w.text, start: w.start - off, end: w.end - off })) }));
 }
 
 // ---------------------------------------------------------------- settings UI
@@ -609,6 +629,7 @@ function shrinkImage(file, max) {
 
 $('btnApplyWords').addEventListener('click', () => {
   const c = curClip(); if (!c) return;
+  if (c.lines) { c.words = c.lines.flatMap((L) => L.words).sort((a, b) => a.start - b.start); delete c.lines; }
   const orig = clipWords(c);
   const toks = $('edWords').value.trim().split(/\s+/).filter(Boolean);
   if (!toks.length || !orig.length) return;
@@ -630,7 +651,7 @@ $('btnApplyWords').addEventListener('click', () => {
   renderLines(); drawNow();
   toast('Subtitle diupdate ✓');
 });
-$('btnResetWords').addEventListener('click', () => { const c = curClip(); delete c.words; c.subOffset = 0; c.subVer = (c.subVer || 0) + 1; render.groupsKey = ''; fillEditor(); drawNow(); });
+$('btnResetWords').addEventListener('click', () => { const c = curClip(); delete c.words; delete c.lines; c.subOffset = 0; c.subVer = (c.subVer || 0) + 1; render.groupsKey = ''; fillEditor(); drawNow(); });
 
 // ---------------------------------------------------------------- subtitle timing
 function fillTiming() {
@@ -642,7 +663,7 @@ function fillTiming() {
 }
 function setOffset(v) {
   const c = curClip(); if (!c) return;
-  c.subOffset = Math.max(-3, Math.min(3, Math.round(v * 100) / 100));
+  c.subOffset = Math.max(-10, Math.min(10, Math.round(v * 100) / 100));
   render.groupsKey = '';
   fillTiming(); drawNow();
 }
@@ -661,33 +682,79 @@ function renderLines() {
   const c = curClip(); const list = $('lineList');
   list.innerHTML = ''; lineRows = [];
   if (!c) return;
-  const groups = buildGroups(clipWords(c), style.perGroup);
+  const groups = groupsFor(c);
+  $('lineEmpty').classList.toggle('hidden', groups.length > 0);
   groups.forEach((g, i) => {
     const row = document.createElement('div');
     row.className = 'line-row';
-    row.innerHTML = `<span class="lt">${fmtPrecise(Math.max(0, g.start - c.start))}</span><span class="lx"></span><button title="Munculin lebih cepat">◀</button><button title="Munculin lebih lambat">▶</button>`;
-    row.querySelector('.lx').textContent = g.words.map((w) => w.text).join(' ');
-    row.querySelector('.lx').onclick = () => { seek(Math.max(c.start, g.start - 0.2)).then(drawNow); };
-    const [bL, bR] = row.querySelectorAll('button');
-    bL.onclick = () => shiftLine(i, -0.1);
-    bR.onclick = () => shiftLine(i, 0.1);
+    row.innerHTML = `<div class="lr-top"><button class="lt" title="Lompat ke baris ini">${fmtPrecise(Math.max(0, g.start - c.start))}</button><input class="lx" type="text" /></div>
+      <div class="lr-btns"><button data-a="here" title="Set baris ini mulai di posisi video sekarang">⏱ Mulai di sini</button><button data-a="l" title="Lebih cepat 0.1 detik">◀</button><button data-a="r" title="Lebih lambat 0.1 detik">▶</button><button data-a="del" title="Hapus baris">✕</button></div>`;
+    const inp = row.querySelector('.lx');
+    inp.value = g.words.map((w) => w.text).join(' ');
+    inp.addEventListener('change', () => editLine(i, inp.value));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
+    row.querySelector('.lt').onclick = () => { seek(Math.max(c.start, g.start - 0.2)).then(drawNow); };
+    row.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => {
+      const a = b.dataset.a;
+      if (a === 'l') shiftLine(i, -0.1);
+      else if (a === 'r') shiftLine(i, 0.1);
+      else if (a === 'here') shiftLine(i, video.currentTime - g.start, true);
+      else if (a === 'del') deleteLine(i);
+    });
     list.appendChild(row);
     lineRows.push({ row, start: g.start, end: g.end });
   });
 }
-function shiftLine(i, d) {
-  const c = curClip(); if (!c) return;
-  ensureOwnWords(c);
-  const g = buildGroups(clipWords(c), style.perGroup)[i];
-  if (!g) return;
-  g.words.forEach((w) => { w.ref.start += d; w.ref.end += d; });
-  c.words.sort((a, b) => a.start - b.start);
+function lineGroup(c, i) { ensureLines(c); return groupsFor(c)[i]; }
+function afterLineEdit(c, seekTo) {
+  c.lines = c.lines.filter((L) => L.words.length);
   c.subVer = (c.subVer || 0) + 1;
   render.groupsKey = '';
   renderLines();
-  // jump a bit before the line so you can hear the result
-  seek(Math.max(c.start, g.start + d - 0.5)).then(drawNow);
+  $('edWords').value = clipWords(c).map((w) => w.text).join(' ');
+  if (seekTo != null) seek(Math.max(c.start, seekTo)).then(drawNow); else drawNow();
 }
+function shiftLine(i, d, stay = false) {
+  const c = curClip(); if (!c) return;
+  const g = lineGroup(c, i); if (!g) return;
+  g.line.words.forEach((w) => { w.start += d; w.end += d; });
+  afterLineEdit(c, stay ? null : g.start + d - 0.5);
+}
+function deleteLine(i) {
+  const c = curClip(); if (!c) return;
+  const g = lineGroup(c, i); if (!g) return;
+  c.lines = c.lines.filter((L) => L !== g.line);
+  afterLineEdit(c);
+}
+function editLine(i, text) {
+  const c = curClip(); if (!c) return;
+  const g = lineGroup(c, i); if (!g) return;
+  const toks = text.trim().split(/\s+/).filter(Boolean);
+  const w = g.line.words;
+  g.line.words = toks.length ? spreadWords(toks, w[0].start, w[w.length - 1].end) : [];
+  afterLineEdit(c);
+}
+function spreadWords(toks, s, e) {
+  const weights = toks.map((t) => t.length + 1);
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  let t = s;
+  return toks.map((tk, k) => { const d = (weights[k] / sum) * (e - s); const w = { text: tk, start: t, end: t + d }; t += d; return w; });
+}
+function addLineAtCursor() {
+  const c = curClip(); if (!c) return;
+  const toks = $('newLine').value.trim().split(/\s+/).filter(Boolean);
+  if (!toks.length) { $('newLine').focus(); return; }
+  ensureLines(c);
+  const off = c.subOffset || 0;
+  const s0 = Math.max(c.start, Math.min(video.currentTime, c.end - 0.5)) - off;
+  const dur = Math.max(0.8, Math.min(4, toks.length * 0.38));
+  c.lines.push({ words: spreadWords(toks, s0, s0 + dur) });
+  $('newLine').value = '';
+  afterLineEdit(c);
+  toast('Baris ditambahin ✓');
+}
+$('btnAddLine').addEventListener('click', addLineAtCursor);
+$('newLine').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLineAtCursor(); } });
 function highlightLine(t) {
   if (!lineRows.length || $('lineList').offsetParent === null) return;
   lineRows.forEach((r) => r.row.classList.toggle('active', t >= r.start && t < r.end + 0.2));
@@ -763,7 +830,7 @@ function saveStyle() { store.set('kk_style', style); render.groupsKey = ''; if (
 function ensureGroups(c) {
   const words = clipWords(c);
   const key = `${c.id}|${c.start}|${c.end}|${style.perGroup}|${words.length}|${c.subOffset || 0}|${c.subVer || 0}`;
-  if (key !== render.groupsKey) { render.groups = buildGroups(words, style.perGroup); render.groupsKey = key; }
+  if (key !== render.groupsKey) { render.groups = groupsFor(c); render.groupsKey = key; }
   return words;
 }
 // Draw the frame for source time t (defaults to the video's current time).
@@ -836,6 +903,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------- export
+function srtFromGroups(groups, clipStart) {
+  const ts = (x) => {
+    x = Math.max(0, x - clipStart);
+    const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), sec = Math.floor(x % 60), ms = Math.round((x % 1) * 1000) % 1000;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+  };
+  return groups.map((g, i) => `${i + 1}\n${ts(g.start)} --> ${ts(g.end)}\n${g.words.map((w) => w.text).join(' ')}\n`).join('\n');
+}
 function download(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -963,7 +1038,7 @@ $('btnExportAll').addEventListener('click', async () => {
 $('btnStopExport').addEventListener('click', () => { if (app.exporting) app.exporting.stop = true; });
 $('btnSrt').addEventListener('click', () => {
   const c = curClip(); if (!c) return;
-  download(new Blob([toSrt(clipWords(c), c.start)], { type: 'text/plain' }), `${slug(c.title)}.srt`);
+  download(new Blob([srtFromGroups(groupsFor(c), c.start)], { type: 'text/plain' }), `${slug(c.title)}.srt`);
 });
 
 $('btnNew').addEventListener('click', () => {

@@ -352,7 +352,9 @@ function drawLayer(ctx, L, W, H, rel, len, state) {
 
 function drawCaptions(ctx, words, style, t, W, H, state) {
   if (!words?.length || !state.groups) return;
-  const g = state.groups.find((g) => t >= g.start - 0.05 && t < g.end + 0.25);
+  // if lines overlap, show the one that started most recently
+  let g = null;
+  for (const x of state.groups) if (t >= x.start - 0.05 && t < x.end + 0.25) g = x;
   if (!g) return;
 
   const P = PRESETS[style.preset] || PRESETS.bold;

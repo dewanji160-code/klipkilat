@@ -346,7 +346,7 @@
         <div class="timing-box">
           <div class="field">
             <span>⏱ Geser timing semua subtitle: <b id="offVal">0.00 detik</b></span>
-            <input id="edOffset" type="range" min="-300" max="300" step="5" value="0" />
+            <input id="edOffset" type="range" min="-500" max="500" step="5" value="0" />
             <div class="tiny muted">Teks telat dari omongan? Geser ke <b>kiri</b>. Teks kecepetan? Geser ke <b>kanan</b>.</div>
           </div>
           <div class="nudge-row">
@@ -358,8 +358,14 @@
         </div>
 
         <div class="field">
-          <span>Geser per baris (klik teks buat lompat ke situ)</span>
+          <span>Edit per baris</span>
+          <div class="tiny muted">Klik waktu buat lompat ke baris itu. Biar pas: play video, pause tepat pas streamer mulai ngomong, terus klik <b>⏱ Mulai di sini</b>. Teksnya bisa langsung diketik ulang.</div>
           <div id="lineList" class="line-list"></div>
+          <p id="lineEmpty" class="tiny muted hidden">Belum ada subtitle di klip ini.</p>
+        </div>
+        <div class="field add-line">
+          <span>Ada omongan yang ga ketangkep? Pause di situ, ketik, terus tambahin:</span>
+          <div class="al-row"><input id="newLine" type="text" placeholder="ketik omongan streamer…" /><button id="btnAddLine" class="btn primary small">+ Tambah</button></div>
         </div>
 
         <p class="tiny muted">Benerin salah ketik subtitle di sini. Timing otomatis disesuaikan.</p>

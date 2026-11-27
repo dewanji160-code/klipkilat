@@ -9,7 +9,7 @@ Ubah video panjang (podcast, stream, vlog) jadi klip pendek vertikal 9:16 yang s
 - 🖱️ **Geser & zoom video langsung di preview** pakai mouse (drag + scroll)
 - 🏷️ **Layer ala CapCut**: logo/gambar channel, teks bebas, end card "Follow buat part selanjutnya!". Bisa digeser, diubah ukuran, transparansi, diatur kapan munculnya, dan dipasang di semua klip atau klip tertentu aja
 - 💬 Subtitle animasi kata per kata (4 preset: Bold, Karaoke, Clean, Neon), emoji otomatis, judul hook di atas
-- ⏱️ **Atur timing subtitle**: geser semua subtitle sekaligus (kalau telat/kecepetan) atau geser per baris
+- ⏱️ **Atur subtitle sepuasnya**: geser timing semua subtitle sekaligus, set tiap baris "mulai di sini", ketik ulang teksnya, hapus, atau tambah baris sendiri buat omongan yang ga ketangkep
 - ✏️ Atur ulang mulai/selesai klip, benerin teks subtitle, tambah klip manual
 - ⬇️ Export MP4 frame-akurat (gambar & suara selalu utuh), sampai 2× lebih cepat dari durasi klip, + file subtitle `.srt`
 - 🔒 Videonya **ga diupload ke server mana pun**. Semua diproses di browser
